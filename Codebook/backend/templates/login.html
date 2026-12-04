@@ -1,0 +1,82 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Climate Visualization Pair Coder</title>
+</head>
+<body>
+
+    <h1>Climate Visualization Pair Coder</h1>
+    <p>Login to access the application.</p>
+
+    <form id="loginForm">
+        <div>
+            <label for="username">Username</label>
+            <input
+                type="text"
+                id="username"
+                name="username"
+                autocomplete="username"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="password">Password</label>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                autocomplete="current-password"
+                required
+            >
+        </div>
+
+        <button type="submit">Log in</button>
+
+        <p id="loginError" role="alert"></p>
+    </form>
+
+    <script>
+        const loginForm = document.getElementById("loginForm");
+        const loginError = document.getElementById("loginError");
+
+        loginForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            loginError.textContent = "";
+
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+
+            try {
+                const response = await fetch("/api/login", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    loginError.textContent =
+                        data.error || "Unable to log in.";
+                    return;
+                }
+
+                window.location.href = "/";
+
+            } catch (error) {
+                console.error("Login error:", error);
+                loginError.textContent =
+                    "Unable to connect to the server.";
+            }
+        });
+    </script>
+
+</body>
+</html>
+```
