@@ -105,3 +105,16 @@ CREATE TABLE IF NOT EXISTS public.status
     CONSTRAINT status_row_key_unique
         UNIQUE (row_key)
 );
+
+-- ============================================================
+-- APPLICATION USERS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public."user"
+(
+    id_user character varying COLLATE pg_catalog."default" NOT NULL,
+    name character varying COLLATE pg_catalog."default",
+    coder_name character varying(100) COLLATE pg_catalog."default",
+    CONSTRAINT user_pkey PRIMARY KEY (id_user),
+    CONSTRAINT user_coder_name_key UNIQUE (coder_name)
+)
