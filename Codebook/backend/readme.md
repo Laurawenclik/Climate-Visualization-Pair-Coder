@@ -48,12 +48,11 @@ Climate-Visualization-Pair-Coder/
 
 Create a PostgreSQL database named `climate_visu`.
 
-If a database backup is provided, restore it using PostgreSQL or pgAdmin.
+The database backup is provided, restore it using PostgreSQL or pgAdmin.
 
-Otherwise, execute the SQL script:
 
 ```text
-Codebook/database.sql
+Codebook/init/climate_visu.backup
 ```
 
 This script creates the tables and constraints required by the application.

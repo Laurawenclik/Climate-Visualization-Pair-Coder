@@ -303,8 +303,11 @@ def save_coding():
         "record_id",
         "coder_name",
         "source_organization",
+        "source_report_cycle",
+        "source_working_group",
         "source_figure_id",
         "source_figure_url",
+        "additional_sources",
         "media_outlet",
         "media_article_title",
         "media_article_url",
@@ -377,7 +380,7 @@ def save_coding():
         "external_notes_explanations_description",
 
         "decorations",
-
+        "decorations_description",
         "color_palette",
         "color_palette_description",
 
