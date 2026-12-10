@@ -101,15 +101,6 @@ docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES
 
 The official PostgreSQL image automatically creates the `climate_visu` database using the environment variables defined in `.env`.
 
-### 4. Inspect the backup
-
-Before restoring, inspect the archive contents:
-
-```bash
-docker compose exec postgres pg_restore --list /backups/climate_visu.backup
-```
-
-This command only lists the archive contents. It does not modify the database.
 
 ### 5. Restore the database
 

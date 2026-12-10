@@ -96,13 +96,12 @@ def login_page():
 
 
 DB_CONFIG = {
-    "host": "localhost",
-    "port": "5432",
-    "dbname": "climate_visu",
-    "user":"postgres",
-    "password":"postgres",
+    "host": os.environ.get("DB_HOST", "localhost"),
+    "port": os.environ.get("DB_PORT", "5432"),
+    "dbname": os.environ.get("DB_NAME", "climate_visu"),
+    "user": os.environ.get("DB_USER", "postgres"),
+    "password": os.environ.get("DB_PASSWORD", "postgres"),
 }
-
 
 
 def login_required(f):

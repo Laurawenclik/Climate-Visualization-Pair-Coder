@@ -8,8 +8,6 @@ services:
     volumes:
       - climate_visu_data:/var/lib/postgresql/data
       - ./backups:/backups:ro
-    # Localhost-only by default. Remote access must be explicitly configured
-    # with the Inria administrator after network/security requirements are confirmed.
     ports:
       - "${POSTGRES_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -19,6 +17,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: climate-visu-web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/storage:/app/storage
+    ports:
+      - "8000:8000"
 volumes:
   climate_visu_data:
