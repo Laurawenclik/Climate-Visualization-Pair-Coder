@@ -7,7 +7,7 @@ services:
       - .env
     volumes:
       - climate_visu_data:/var/lib/postgresql/data
-      - ./init/createDB.sql:/docker-entrypoint-initdb.d/01-createDB.sql:ro
+      - ./backups:/backups:ro
     # Localhost-only by default. Remote access must be explicitly configured
     # with the Inria administrator after network/security requirements are confirmed.
     ports:

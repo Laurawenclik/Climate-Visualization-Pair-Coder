@@ -1,52 +1,58 @@
 # Climate Visu PostgreSQL Deployment
 
-This directory contains a Docker Compose configuration for a PostgreSQL instance intended for the
-Climate-Visualization-Pair-Coder application.
+This directory contains a Docker Compose configuration for deploying the PostgreSQL database used by the **Climate Visualization Pair Coder** application.
 
-The database name is `climate_visu`. The provided SQL initialization script creates the existing
-`public.result` and `public.status` tables without changing their schema.
+The database name is `climate_visu`. The database is initialized by restoring an existing PostgreSQL backup containing the application tables and their data.
 
 ## Contents
 
 - `compose.yaml` — PostgreSQL container configuration.
 - `.env.example` — environment-variable template. It contains no real credentials.
-- `init/createDB.sql` — SQL script that creates the application's tables on first initialization.
+- `backups/` — directory containing the PostgreSQL backup used for the initial database restoration.
 - `.gitignore` — prevents local secrets and common database backup files from being committed.
+
+The backup file must be provided separately and placed in the `backups/` directory before the initial restoration.
 
 ## Important security notes
 
 - Do not expose PostgreSQL directly to the public Internet.
-- The Compose file publishes PostgreSQL on `127.0.0.1` by default. This is intentionally safe for
-  initial setup but does not allow remote coder computers to connect directly.
-- Before enabling remote access, the Inria administrator must approve the access method and configure
-  the required firewall/network rules. Prefer an approved private network/VPN or an SSH tunnel.
+- The Compose file publishes PostgreSQL on `127.0.0.1` by default. This is intentionally safe for initial setup but does not allow remote coder computers to connect directly.
+- Before enabling remote access, the Inria administrator must approve the access method and configure the required firewall/network rules. Prefer an approved private network/VPN or an SSH tunnel.
 - Do not commit `.env` or share it through source control, email, or this deployment archive.
 - Use a long, unique password and restrict access to `.env`.
-- Configure and test backups separately. A Docker volume provides persistence across container
-  recreation, but it is not a backup.
+- Database backups contain project data and must be stored securely.
+- A Docker volume provides persistence across container recreation, but it is not a backup.
 - PostgreSQL image initialization variables are applied only when the data directory is empty.
-  Initialization scripts in `/docker-entrypoint-initdb.d/` are run only on first initialization of
-  an empty data directory.
-- The `postgres:16` tag is a major-version tag, not an immutable image digest. The administrator
-  should follow the organization's image-update and security-patching policy.
+- The `postgres:16` tag is a major-version tag, not an immutable image digest. The administrator should follow the organization's image-update and security-patching policy.
 
 ## Prerequisites
 
 - Docker Engine and Docker Compose plugin installed and supported on the host.
 - Permission to run Docker Compose.
 - An approved location for persistent database data and backups.
+- The PostgreSQL backup file in Custom format (`.backup`).
 - Approval from the server administrator for the chosen network/access model.
 
-The host has been reported as CentOS Stream 8. Confirm with the administrator that the operating
-system is still supported under the organization's policy before deployment.
+The host has been reported as CentOS Stream 8. Confirm with the administrator that the operating system is still supported under the organization's policy before deployment.
 
 ## Deployment steps
 
-### 1. Review the configuration
+### 1. Prepare the deployment directory
 
-Review `compose.yaml` and `init/createDB.sql`. The SQL script creates tables; it does not issue
-`CREATE DATABASE`. The database itself is created by the official PostgreSQL image using
-`POSTGRES_DB=climate_visu`.
+Copy the deployment files to the server.
+
+The expected directory structure is:
+
+```text
+Climate-Visu-PostgreSQL/
+├── compose.yaml
+├── .env.example
+├── .gitignore
+└── backups/
+    └── climate_visu.backup
+```
+
+
 
 ### 2. Create the server-side environment file
 
@@ -56,8 +62,9 @@ From this directory, copy the template:
 cp .env.example .env
 ```
 
-Edit `.env` and replace `POSTGRES_PASSWORD` with a long, unique random secret. Protect the file
-from other users, for example:
+Edit `.env` and replace `POSTGRES_PASSWORD` with a long, unique random secret.
+
+Protect the file from other users:
 
 ```bash
 chmod 600 .env
@@ -67,9 +74,16 @@ Do not put the actual password in this README or in version control.
 
 ### 3. Start PostgreSQL
 
+Start the PostgreSQL container:
+
 ```bash
 docker compose pull
 docker compose up -d
+```
+
+Check the container status:
+
+```bash
 docker compose ps
 ```
 
@@ -79,67 +93,128 @@ Check the logs if necessary:
 docker compose logs --tail=100 postgres
 ```
 
-### 4. Verify the database and tables
+Wait until PostgreSQL is ready:
 
 ```bash
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-List the tables:
+The official PostgreSQL image automatically creates the `climate_visu` database using the environment variables defined in `.env`.
+
+### 4. Inspect the backup
+
+Before restoring, inspect the archive contents:
+
+```bash
+docker compose exec postgres pg_restore --list /backups/climate_visu.backup
+```
+
+This command only lists the archive contents. It does not modify the database.
+
+### 5. Restore the database
+
+**Important: this is an initial installation step. The target database must be empty.**
+
+Restore the backup:
+
+```bash
+docker compose exec postgres sh -c 'pg_restore --no-owner --no-acl --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB" /backups/climate_visu.backup'
+```
+
+The command restores the database schema and data into `climate_visu`.
+
+The `--no-owner` and `--no-acl` options prevent restoration from depending on PostgreSQL roles and permissions from the original environment.
+
+The `--single-transaction` option ensures that the restoration is atomic: if an error occurs, the transaction is rolled back.
+
+If restoration fails, inspect the error before attempting another restoration.
+
+### 6. Verify the database and tables
+
+List the application tables:
 
 ```bash
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt public.*"'
 ```
 
-The expected application tables are `public.result` and `public.status`.
+The expected application tables are:
 
-### 5. Network access — do not enable until approved
+- `public.result`
+- `public.status`
+- `public.app_users`
 
-The default `POSTGRES_BIND_IP=127.0.0.1` binds the published port to loopback on the host. Remote computers
-will not be able to connect with this default.
 
-Do not change `POSTGRES_BIND_IP` to `0.0.0.0` as a shortcut. The administrator must first select and
-approve the network architecture (for example, an approved VPN/private network or SSH tunnel), then
-configure the host firewall and PostgreSQL access controls accordingly. The chosen configuration may
-require changes to Compose, `pg_hba.conf`, or both.
-
-### 6. Configure the local Flask applications
-
-After the administrator confirms the network method, configure each coder's local Flask application
-with the approved database host/address, port, database name (`climate_visu`), username, and password.
-Keep credentials in a local environment file or another approved secrets mechanism, not in frontend
-JavaScript or committed source code.
-
-The browser should communicate with the local Flask application; it should not connect directly to
-PostgreSQL.
 
 ## Database initialization and persistence
 
-The official PostgreSQL image creates the `climate_visu` database and runs
-`init/createDB.sql` only when initializing an empty data directory. The named Docker volume
-`climate_visu_data` then persists the database files.
+The official PostgreSQL image creates the `climate_visu` database when initializing an empty data directory.
 
-Restarting or recreating the container while retaining this volume does not re-run the SQL
-initialization script. Do not remove the volume to troubleshoot unless the administrator has confirmed
-that all data can be discarded. Removing a volume can permanently delete the database.
+The database schema and data are then restored manually from the supplied backup using `pg_restore`.
+
+The named Docker volume `climate_visu_data` stores the PostgreSQL database files and persists across container restarts and recreation.
+
+**The backup restoration must only be performed during the initial installation.**
+
+Restarting or recreating the container while retaining this volume does not recreate the database or restore the backup again.
+
+Do not remove the volume to troubleshoot unless the administrator has confirmed that all data can be discarded. Removing a volume can permanently delete the database.
+
+## Network access — do not enable until approved
+
+The default `POSTGRES_BIND_IP=127.0.0.1` binds the published port to loopback on the host. Remote computers will not be able to connect with this default.
+
+Do not change `POSTGRES_BIND_IP` to `0.0.0.0` as a shortcut.
+
+The administrator must first select and approve the network architecture (for example, an approved VPN/private network or SSH tunnel), then configure the host firewall and PostgreSQL access controls accordingly.
+
+The chosen configuration may require changes to Compose, `pg_hba.conf`, or both.
+
+## Configure the local Flask applications
+
+After the administrator confirms the network method, configure each coder's local Flask application with:
+
+- Database host/address
+- Database port
+- Database name (`climate_visu`)
+- Database username
+- Database password
+
+Keep credentials in a local environment file or another approved secrets mechanism, not in frontend JavaScript or committed source code.
+
+The browser should communicate with the local Flask application; it should not connect directly to PostgreSQL.
 
 ## Backups and restore
 
-Before the database contains valuable data, agree on a backup schedule, retention period, protected
-backup location, and restore test with the administrator. A volume is not a backup.
+The initial `.backup` file is used to initialize the database on the server.
 
-A logical backup can be made with a command similar to the following, run by an authorized operator:
+After deployment, the administrator must establish a regular backup procedure.
+
+A logical backup in PostgreSQL Custom format can be generated with:
 
 ```bash
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > climate_visu.sql
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > climate_visu.backup
 ```
 
-Store backups securely; they may contain sensitive project data. Test restoration in a separate, non-production database before relying on a backup.
+Store backups securely, outside the Docker container and preferably on approved protected storage.
+
+Agree on:
+
+- Backup frequency
+- Retention period
+- Backup storage location
+- Access permissions
+- Restoration testing procedure
+
+A backup must be tested by restoring it into a separate test database before being considered reliable.
+
+Do not overwrite the production database when testing a restoration.
 
 ## Troubleshooting
 
 - **Container is unhealthy or will not start:** inspect `docker compose logs postgres`.
-- **Initialization SQL errors:** check the logs. Initialization scripts are not automatically retried against an already initialized volume.
+- **Backup file not found:** check that the file is in the `backups/` directory and that its filename matches the restoration command.
+- **Backup cannot be read:** verify that it is a PostgreSQL Custom-format archive and that it is compatible with the PostgreSQL version.
+- **Restoration errors:** inspect the PostgreSQL error message. With `--single-transaction`, a failed restoration is rolled back.
 - **Remote connection fails:** confirm the approved VPN/tunnel/network route, host firewall, bind address, PostgreSQL access rules, and credentials with the administrator.
 - **Port 5432 is already in use:** choose an approved alternative host port using `POSTGRES_PORT`, then use that port in client configuration.
 
@@ -150,7 +225,11 @@ The following items must be confirmed before production use:
 - [ ] Docker and Docker Compose are available and supported on the host.
 - [ ] CentOS Stream 8 support status is confirmed.
 - [ ] Persistent storage and backups are approved.
+- [ ] The PostgreSQL backup file has been transferred securely to the server.
+- [ ] The backup has been inspected with `pg_restore --list`.
+- [ ] The database has been initialized and restored successfully.
+- [ ] The `public.result` and `public.status` tables have been verified.
+- [ ] Record counts have been checked against the source database.
 - [ ] A secure remote access method is approved for external coders.
 - [ ] Firewall and PostgreSQL access rules are configured and tested.
-- [ ] The initial database and both tables are verified.
 - [ ] Backup and restore procedures are tested.
