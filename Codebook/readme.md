@@ -94,7 +94,10 @@ pip install -r requirements.txt
 The application requires a secret key to manage user sessions.
 
 Generate a key using Python.
+```
+python -c "import secrets; print(secrets.token_hex(32))"
 
+```
 In PowerShell:
 
 ```powershell
