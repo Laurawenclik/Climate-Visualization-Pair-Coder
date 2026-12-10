@@ -52,7 +52,7 @@ The database backup is provided, restore it using PostgreSQL or pgAdmin.
 
 
 ```text
-Codebook/init/climate_visu.backup
+Codebook/backups/climate_visu.backup
 ```
 
 This script creates the tables and constraints required by the application.
@@ -63,11 +63,11 @@ Open `Codebook/backend/app.py` and adapt `DB_CONFIG` to the PostgreSQL installat
 
 ```python
 DB_CONFIG = {
-    "host": "localhost",
+    "host": "DATABASE_HOST",
     "port": "5432",
     "dbname": "climate_visu",
-    "user": "postgres",
-    "password": "postgres",
+    "user": "DATABASE_USER",
+    "password": "DATABASE_PASSWORD",
 }
 ```
 
