@@ -8,6 +8,7 @@ services:
     volumes:
       - climate_visu_data:/var/lib/postgresql/data
       - ./backups:/backups:ro
+      - ./database-init/01-restore.sh:/docker-entrypoint-initdb.d/01-restore.sh:ro
     ports:
       - "${POSTGRES_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -35,9 +36,31 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      init-users:
+        condition: service_completed_successfully
     volumes:
       - ./backend/storage:/app/storage
     ports:
       - "8000:8000"
+  init-users:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: climate-visu-init-users
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./exports:/exports
+    command: ["python", "create_users.py"]
 volumes:
   climate_visu_data:
