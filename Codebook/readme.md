@@ -1,205 +1,196 @@
-# Climate Visualization Pair Coder — Administrator Guide
+# Climate Visualization Pair Coder — Installation and Configuration Guide
 
 ## 1. Overview
 
-Climate Visualization Pair Coder is a web application for collaborative coding of pairs of scientific figures and media visualizations.
+Climate Visualization Pair Coder is a web application for collaborative coding of scientific figures and media visualizations.
 
 The application uses:
-- **Flask** for the backend and API.
-- **PostgreSQL** for user accounts, coding results, and coding progress.
-- **HTML, CSS and JavaScript** for the frontend.
-- **Local file storage** for media datasets, media images, and uploaded scientific figures.
+- **Flask** for the backend.
+- **Gunicorn** to run the Flask application.
+- **PostgreSQL** to store user accounts, coding results, and progress.
+- **Docker Compose** to run the application and database.
 
-This document describes how to install, configure, run, and maintain the application.
+The Docker deployment includes three services:
 
-## 2. Requirements
+| Service | Purpose |
+|---|---|
+| `postgres` | Runs the PostgreSQL database and restores the initial backup. |
+| `init-users` | Creates the initial coder accounts and exports their credentials. |
+| `web` | Runs the Flask application using Gunicorn. |
 
-- Python 3
-- PostgreSQL
-- pip
+The database and application files are stored in persistent volumes or shared folders.
 
-## 3. Project structure
 
-```text
-Climate-Visualization-Pair-Coder/
-│
-├── Codebook/
-│   ├── index.html
-│   ├── ... (frontend files)
-│   ├── backend/
-│   │   ├── app.py
-│   │   ├── create_admin.py
-│   │   ├── requirements.txt
-│   │   └── storage/
-│   │       ├── media/
-│   │       │   ├── bbc/
-│   │       │   └── guardian/
-│   │       │   └── ..
-│   │       └── scientific_images/
-│   │
-│   └── database.sql
-│
-└── README.md
-```
 
-## 4. PostgreSQL setup
 
-### 4.1. Create the database
+## 2. Project structure
 
-Create a PostgreSQL database named `climate_visu`.
-
-The database backup is provided, restore it using PostgreSQL or pgAdmin.
-
+The main project structure is:
 
 ```text
-Codebook/backups/climate_visu.backup
+Codebook/
+├── compose.yaml
+├── Dockerfile
+├── .env
+├── .env.example
+│
+├── backups/
+│   └── climate_visu.backup
+│
+├── database-init/
+│   └── 01-restore.sh
+│
+├── exports/
+│   └── user_credentials.xlsx
+│
+└── backend/
+    ├── app.py
+    ├── create_users.py
+    ├── requirements.txt
+    └── storage/
+        ├── media/
+        └── scientific_images/
 ```
 
-This script creates the tables and constraints required by the application.
+## 4. Configure environment variables
 
-### 4.2. Configure the database connection
+Before starting the application, create a `.env` file in the `Codebook/` directory.
 
-Open `Codebook/backend/app.py` and adapt `DB_CONFIG` to the PostgreSQL installation:
+If necessary, copy `.env.example` and rename the copy to `.env`.
 
-```python
-DB_CONFIG = {
-    "host": "DATABASE_HOST",
-    "port": "5432",
-    "dbname": "climate_visu",
-    "user": "DATABASE_USER",
-    "password": "DATABASE_PASSWORD",
-}
+The file must contain:
+
+```env
+POSTGRES_DB=climate_visu
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=YOUR_DATABASE_PASSWORD
+
+POSTGRES_BIND_IP=127.0.0.1
+POSTGRES_PORT=5432
+
+FLASK_SECRET_KEY=YOUR_FLASK_SECRET_KEY
 ```
+Choose a strong password for `POSTGRES_PASSWORD`.
 
-Use the appropriate database credentials for the server.
+### Flask secret key
 
-## 5. Install Python dependencies
+`FLASK_SECRET_KEY` is used by Flask to sign sessions.
 
-Open a terminal in the backend directory:
-
-```bash
-cd Codebook/backend
-```
-
-Install the dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-## 6. Configure the application
-
-### 6.1. Set the Flask secret key
-
-The application requires a secret key to manage user sessions.
-
-Generate a key using Python.
-```
-python -c "import secrets; print(secrets.token_hex(32))"
-
-```
-In PowerShell:
+Generate a secure key using Python:
 
 ```powershell
-$env:FLASK_SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-On Linux:
+Copy the generated value into `.env`.
 
-```bash
-export FLASK_SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
+**Security:**
+- Never share the `.env` file.
+- Never commit it to a public Git repository.
+- Keep `.env.example` as a template without real passwords or secret keys.
+
+## 5. Start the application
+
+Open PowerShell in the `Codebook/` directory.
+
+Build the Docker images:
+
+```powershell
+docker compose build
 ```
 
-Keep this key private. Do not commit it to the repository.
+Start the application:
 
-The key must remain unchanged between application restarts if existing user sessions are to remain valid.
-
-Configure it persistently on the server rather than generating a new key at every startup.
-
-### 6.2. Create the administrator account
-
-From the backend directory, run:
-
-```bash
-python create_admin.py
+```powershell
+docker compose up -d
 ```
 
-Follow the instructions to create the administrator account.
+Docker Compose automatically starts the services in the correct order:
 
-The administrator account is used to manage application users and access coding data.
+1. PostgreSQL starts.
+2. On the first initialization, the database backup is restored.
+3. The `init-users` service waits for the database tables to become available.
+4. The initial coder accounts are created.
+5. The credentials are exported to `exports/user_credentials.xlsx`.
+6. The Flask application starts using Gunicorn.
 
-### 6.3. Create coder accounts
+The application is then available at:
 
-Coder accounts must be created before users can access the application.
+**http://localhost:8000**
 
-Use the administrator interface to manage user accounts.
-
-## 7. Media datasets and file storage
-
-The application uses local files for media datasets and images. PostgreSQL stores coding data and file references, but does not store the image files themselves.
-
-The expected storage structure is:
+The credentials file is available in:
 
 ```text
-backend/
-└── storage/
-    ├── media/
-    │   ├── bbc/
-    │   │   ├── bbc_images_dataviz_dedup.csv
-    │   │   └── bbc_images_dataviz_dedup/
-    │   │
-    │   └── guardian/
-    │       ├── guardian_images_dataviz_dedup.csv
-    │       └── guardian_images_dataviz_dedup/
-    │
-    └── scientific_images/
-        ├── coder_1/
-        ├── coder_2/
-        └── ...
+Codebook/exports/user_credentials.xlsx
 ```
 
-Each media source directory contains:
-- The CSV file with media image metadata.
-- The corresponding directory containing the image files.
+It contains the usernames and automatically generated passwords for the initial coder accounts.
 
-Scientific figures uploaded by coders are stored separately, in a directory associated with each coder.
+Share each account's credentials securely with its corresponding user.
 
-Make sure that all CSV files and image directories are copied to the server before starting the application.
 
-If the storage directory is located elsewhere, configure the application using the `STORAGE_DIR` environment variable.
+## 6. Adding or modifying coder accounts
 
-## 8. Start the Flask application
-
-From the backend directory, run:
-
-```bash
-python app.py
-```
-
-The application is available locally at:
+The initial coder accounts are defined in:
 
 ```text
-http://127.0.0.1:5000
+backend/create_users.py
 ```
 
-For access from other machines, configure Flask to listen on the appropriate network interface and configure the server firewall and network access accordingly.
+The current list is:
 
-**Note:** `python app.py` is suitable for development and initial testing. For permanent production deployment, use a production WSGI server and a service manager such as systemd.
-
-### Check the database connection
-
-Open:
-
-```text
-http://127.0.0.1:5000/api/health
+```python
+USERS = ["Vanessa", "Laura", "Yongyi", "Maria"]
 ```
 
-A successful connection should return:
+To change the initial list, modify this variable.
 
-```json
-{
-  "status": "ok",
-  "database": "connected"
-}
+Each account is created with:
+- A username corresponding to the coder's name.
+- A generated password.
+- A hashed password stored in PostgreSQL.
+- The `coder` role.
+- A coder name corresponding to the username.
+
+### Important: adding users after the initial deployment
+
+The initialization script is designed for the first deployment. It does not automatically add new users when some accounts already exist.
+
+Therefore, adding a name to `USERS` after the initial setup is not sufficient.
+
+For subsequent additions, use an administrator account and the application's user-management functionality, if available, or create a dedicated account-management procedure that inserts only missing users and securely exports their credentials.
+
+Do not delete existing accounts just to rerun the initialization script.
+
+
+
+
+## 7. Stop and restart the application
+
+Stop the services:
+
+```powershell
+docker compose stop
 ```
+
+Restart them:
+
+```powershell
+docker compose start
+```
+
+To stop and remove the containers without deleting the database volume:
+
+```powershell
+docker compose down
+```
+
+To rebuild and restart after modifying the application:
+
+```powershell
+docker compose up -d --build
+```
+
+The PostgreSQL data volume is preserved by these commands.
+
 

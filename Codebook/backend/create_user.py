@@ -4,6 +4,8 @@ from pathlib import Path
 
 from openpyxl import Workbook
 from werkzeug.security import generate_password_hash
+import time
+import psycopg2
 
 from app import get_db_connection
 
@@ -100,6 +102,30 @@ def create_users():
         if conn:
             conn.close()
 
+def wait_for_database():
+    for attempt in range(60):
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
 
+            cursor.execute("""
+                SELECT to_regclass('public.app_users')
+            """)
+
+            result = cursor.fetchone()[0]
+
+            cursor.close()
+            conn.close()
+
+            if result is not None:
+                return
+
+        except psycopg2.OperationalError:
+            pass
+
+        time.sleep(2)
+
+    raise RuntimeError("Database or app_users table is not ready.")
 if __name__ == "__main__":
+    wait_for_database()
     create_users()
